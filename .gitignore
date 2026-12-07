@@ -1,0 +1,11 @@
+# Binaries
+leave-request-api
+leave-api
+*.exe
+*.test
+*.out
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store

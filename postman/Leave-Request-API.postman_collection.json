@@ -1,0 +1,870 @@
+{
+  "info": {
+    "name": "Employee Leave Request Management API",
+    "description": "Postman collection covering every scenario of the Leave Request API (Go + Gin).\n\nHOW TO RUN\n1. Start the server: `go run .` (default http://localhost:8080)\n2. Restart the server before each full run (data is in-memory).\n3. Run the collection with the Collection Runner. Requests are ordered; run top-to-bottom.\n\nDates are generated automatically in the collection pre-request script, so the collection never goes stale.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const add = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };",
+          "pm.collectionVariables.set('startDate', add(14));",
+          "pm.collectionVariables.set('endDate', add(16));",
+          "pm.collectionVariables.set('overlapStart', add(15));",
+          "pm.collectionVariables.set('overlapEnd', add(18));",
+          "pm.collectionVariables.set('pastDate', add(-5));",
+          "pm.collectionVariables.set('farEndDate', add(200));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "leaveId",
+      "value": ""
+    },
+    {
+      "key": "empId",
+      "value": "EMP1001"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. POST /leave-requests",
+      "item": [
+        {
+          "name": "Submit valid leave request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "Happy path. Creates a request with status Pending and saves its ID to {{leaveId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('empId', 'EMP' + Math.floor(1000 + Math.random() * 9000));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('ID generated', () => pm.expect(body.data.id).to.match(/^LR-\\d{4}$/));",
+                  "pm.test('Initial status is Pending', () => pm.expect(body.data.status).to.eql('Pending'));",
+                  "pm.test('totalDays calculated (3)', () => pm.expect(body.data.totalDays).to.eql(3));",
+                  "pm.test('Location header present', () => pm.response.to.have.header('Location'));",
+                  "pm.collectionVariables.set('leaveId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit second valid request (different employee)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"EMP-SECOND\",\n  \"employeeName\": \"Ravi Kumar\",\n  \"email\": \"ravi.kumar@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Sick\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Medical rest advised\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Status is Pending', () => pm.expect(pm.response.json().data.status).to.eql('Pending'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing required fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "Binding/validation failure: required fields absent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Anjali Menon\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"employeeId\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('employeeId');",
+                  "});",
+                  "pm.test('Error reported on \"leaveType\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('leaveType');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid leave type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Holiday\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"leaveType\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('leaveType');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid email format",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"not-an-email\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"email\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid date format",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"14-12-2026\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"startDate\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('startDate');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank (whitespace) reason",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"      \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"reason\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('reason');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed JSON",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"employeeId\": \"EMP1\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Malformed JSON message', () => pm.expect(pm.response.json().error).to.include('malformed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Empty body message', () => pm.expect(pm.response.json().error).to.include('empty'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "End date before start date",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "Business rule: endDate must be on or after startDate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"EMP-DATES\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{endDate}}\",\n  \"endDate\": \"{{startDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"endDate\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('endDate');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start date in the past",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"EMP-DATES\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{pastDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"startDate\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('startDate');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Leave exceeds 90 days",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"EMP-DATES\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Annual\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{farEndDate}}\",\n  \"reason\": \"Family function\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"endDate\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('endDate');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Overlapping leave for same employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": "Same employee as request #1 with intersecting dates -> 409 Conflict.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{empId}}\",\n  \"employeeName\": \"Anjali Menon\",\n  \"email\": \"anjali.menon@example.com\",\n  \"department\": \"Engineering\",\n  \"leaveType\": \"Casual\",\n  \"startDate\": \"{{overlapStart}}\",\n  \"endDate\": \"{{overlapEnd}}\",\n  \"reason\": \"Personal work\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Mentions overlap', () => pm.expect(pm.response.json().error).to.include('overlap'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. GET /leave-requests",
+      "item": [
+        {
+          "name": "Get all leave requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('count matches data length', () => pm.expect(body.count).to.eql(body.data.length));",
+                  "pm.test('Contains at least 2 requests', () => pm.expect(body.count).to.be.at.least(2));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. GET /leave-requests/:id",
+      "item": [
+        {
+          "name": "Get leave request by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests/{{leaveId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests",
+                "{{leaveId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Returns the requested ID', () => pm.expect(pm.response.json().data.id).to.eql(pm.collectionVariables.get('leaveId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get leave request by ID - not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests/LR-9999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests",
+                "LR-9999"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error message present', () => pm.expect(pm.response.json().error).to.include('not found'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. GET /leave-requests/status/:status",
+      "item": [
+        {
+          "name": "Filter by status - Pending",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests/status/Pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests",
+                "status",
+                "Pending"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('All results are Pending', () => body.data.forEach(r => pm.expect(r.status).to.eql('Pending')));",
+                  "pm.test('At least 2 pending', () => pm.expect(body.count).to.be.at.least(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter by status - case-insensitive (approved)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests/status/approved",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests",
+                "status",
+                "approved"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('No approved requests yet', () => pm.expect(pm.response.json().count).to.eql(0));",
+                  "pm.test('data is an empty array', () => pm.expect(pm.response.json().data).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter by status - invalid status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leave-requests/status/Archived",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leave-requests",
+                "status",
+                "Archived"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "pm.test('Error reported on \"status\"', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.details.map(d => d.field)).to.include('status');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
